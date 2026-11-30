@@ -5,6 +5,7 @@ const { handler, TZ, logError } = require('../lib/http');
 const { audit } = require('../lib/auth');
 const { cleanPayload, submitOperation, applyStalePending, pendingCount, getStock, PENDING_LIMIT } = require('../lib/warehouse');
 const { notifyIntake, notifySale } = require('../lib/telegram');
+const { rememberMessages, refreshAfterChange, movRef, saleRef } = require('../lib/tgsync');
 
 module.exports = handler(
   async (req, res) => {
@@ -51,10 +52,11 @@ module.exports = handler(
     try {
       if (kind === 'intake') {
         const { byGrade } = await getStock().catch(() => ({ byGrade: {} }));
-        await notifyIntake({ grade: payload.grade, net_kg: payload.net_kg, balance_kg: byGrade[payload.grade], user_name: req.user.name, note: payload.note });
+        const sent = await notifyIntake({ grade: payload.grade, net_kg: payload.net_kg, balance_kg: byGrade[payload.grade], user_name: req.user.name, note: payload.note });
+        if (r.rows && r.rows[0]) await rememberMessages(movRef('web', r.rows[0].id), sent);
       } else if (kind === 'sale') {
         const [dev] = await query(`SELECT currency FROM devices ORDER BY last_seen DESC LIMIT 1`).catch(() => []);
-        await notifySale({
+        const sent = await notifySale({
           sale_id: r.sale_id,
           customer: payload.customer,
           items: payload.items,
@@ -64,6 +66,10 @@ module.exports = handler(
           user_name: req.user.name,
           note: payload.note,
         });
+        if (r.sale_id) await rememberMessages(saleRef('web', r.sale_id), sent);
+      } else if (r.status === 'applied' && ['edit', 'cancel_movement', 'cancel_sale', 'restore_movement', 'restore_sale'].includes(kind)) {
+        // Исправление/отмена: правим уже отправленное сообщение, новое не шлём
+        await refreshAfterChange(kind, payload, req.user.name);
       }
     } catch (e) {
       logError('telegram', e);
