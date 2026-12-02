@@ -36,7 +36,7 @@ function setDefaultPeriod() {
 }
 
 function openNewPayAct() {
-  if (!isAdmin()) return;
+  if (!canAdd()) return;
   saveReqId = newRequestId();
   formDir = 'in';
   formPm = 'cash';
