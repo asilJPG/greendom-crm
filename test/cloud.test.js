@@ -796,7 +796,7 @@ test('зарплата (/payroll): штатные работники, выдач
   const zp = await call(report, {
     method: 'POST',
     query: { resource: 'payroll' },
-    body: { target: 'payout', doc_date: today, employee: 'Рустам Агроном', pay_kind: 'Аванс', period: '11.2026', amount: 1500000, payment_method: 'cash' },
+    body: { target: 'payout', doc_date: today, employee: 'Рустам Агроном', pay_kind: 'Аванс', period: `${today.slice(5, 7)}.${today.slice(0, 4)}`, amount: 1500000, payment_method: 'cash' },
     ...as(admin),
   });
   assert.equal(zp.code, 200);
@@ -809,6 +809,8 @@ test('зарплата (/payroll): штатные работники, выдач
   const rustam = pr.body.by_employee.find((e) => e.employee === 'Рустам Агроном');
   assert.ok(rustam && rustam.amount === 1500000);
 
-  const rep = await call(report, { query: { from: today, to: today }, ...as(dir) });
+  // В ОПиУ зарплата идёт в месяц «за который» (последним днём месяца), а не в день выдачи
+  const monthEnd = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const rep = await call(report, { query: { from: today.slice(0, 8) + '01', to: monthEnd }, ...as(dir) });
   assert.ok(rep.body.by_expense_category.some((c) => c.category === 'Зарплата' && c.amount >= 1500000));
 });

@@ -1,6 +1,6 @@
 const { query } = require('../lib/db');
 const { handler, dateRange } = require('../lib/http');
-const { handleExpenses } = require('../lib/expenses');
+const { handleExpenses, PNL_DATE_SQL } = require('../lib/expenses');
 const { handlePayments, handleReconcile } = require('../lib/reconcile');
 const { handleInvestments } = require('../lib/investments');
 const { handlePayroll } = require('../lib/payroll');
@@ -132,20 +132,20 @@ module.exports = handler(async (req, res) => {
     query(
       `SELECT c.name AS category, count(*)::int AS acts, ${R2('COALESCE(SUM(e.amount),0)')} AS amount
        FROM expenses e JOIN expense_categories c ON c.id=e.category_id
-       WHERE e.status='active' AND e.doc_date BETWEEN $1::date AND $2::date
+       WHERE e.status='active' AND ${PNL_DATE_SQL} BETWEEN $1::date AND $2::date
        GROUP BY c.name ORDER BY amount DESC`,
       [from, to]
     ),
     query(
-      `SELECT ${R2('COALESCE(SUM(amount),0)')} AS amount FROM expenses
-       WHERE status='active' AND doc_date BETWEEN $1::date AND $2::date`,
+      `SELECT ${R2('COALESCE(SUM(e.amount),0)')} AS amount FROM expenses e JOIN expense_categories c ON c.id=e.category_id
+       WHERE e.status='active' AND ${PNL_DATE_SQL} BETWEEN $1::date AND $2::date`,
       [pFrom, pTo]
     ),
     query(
       `SELECT e.id, to_char(e.doc_date,'YYYY-MM-DD') AS doc_date, c.name AS category,
               e.amount, e.counterparty, e.employee, e.payment_method, e.comment, e.user_name
        FROM expenses e JOIN expense_categories c ON c.id=e.category_id
-       WHERE e.status='active' AND e.doc_date BETWEEN $1::date AND $2::date
+       WHERE e.status='active' AND ${PNL_DATE_SQL} BETWEEN $1::date AND $2::date
        ORDER BY e.doc_date DESC, e.id DESC LIMIT 300`,
       [from, to]
     ),
