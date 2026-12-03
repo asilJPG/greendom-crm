@@ -226,7 +226,6 @@ export async function loadPayroll() {
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex:none">
             ${addAllowed && s.active ? `<button type="button" class="btn sm" data-give-zp="${esc(s.name)}">Выдать ЗП</button>` : ''}
-            ${admin ? `<button type="button" class="btn sm ${s.active ? 'ghost danger' : 'ghost'}" data-fire-st="${s.id}">${s.active ? 'Уволить' : 'Вернуть'}</button>` : ''}
             ${admin ? editBtnHtml(`data-edit-st="${s.id}"`, 'Редактировать работника') : ''}
           </div>
         </div>
@@ -235,19 +234,6 @@ export async function loadPayroll() {
 
   $('pr-staff-list').querySelectorAll('[data-give-zp]').forEach((b) => {
     b.onclick = () => openPayoutPage(b.dataset.giveZp);
-  });
-  $('pr-staff-list').querySelectorAll('[data-fire-st]').forEach((b) => {
-    b.onclick = async () => {
-      const s = staffList.find((x) => String(x.id) === b.dataset.fireSt);
-      if (!s) return;
-      if (s.active && !confirm(`Уволить «${s.name}»? Он пропадёт из выдачи ЗП, история выплат останется. Вернуть можно в любой момент.`)) return;
-      b.disabled = true;
-      const r = await api('PATCH', '/api/report?resource=payroll', { target: 'staff', id: s.id, active: !s.active });
-      if (!r.ok) { b.disabled = false; deps.toast(errMsg(r), true); return; }
-      deps.toast(s.active ? `${s.name} уволен` : `${s.name} возвращён в штат`);
-      subTab = 'staff';
-      await loadPayroll();
-    };
   });
   $('pr-staff-list').querySelectorAll('[data-edit-st]').forEach((b) => {
     b.onclick = () => {
