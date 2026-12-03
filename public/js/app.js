@@ -1,5 +1,5 @@
 import { api, rawCall, errMsg, configureAuthHandlers, newRequestId, net } from './api.js';
-import { readDecimal, parseDecimal, clearInvalidOnInput, round2, round3 } from './num.js';
+import { readDecimal, parseDecimal, clearInvalidOnInput, round2, round3, ALL_TIME_FROM } from './num.js';
 import { initScale, autoConnectScale, getActiveWeightKg, clearManualWeight, renderDisplay } from './scale.js';
 import { isPasskeySupported, registerPasskey, loginWithPasskey } from './passkey.js';
 import { initReport, loadReport } from './report.js';
@@ -919,6 +919,9 @@ document.querySelectorAll('[data-range]').forEach((b) => (b.onclick = () => {
   const today = iso(now);
   if (b.dataset.range === 'month') {
     $('r-from').value = today.slice(0, 8) + '01';
+    $('r-to').value = today;
+  } else if (b.dataset.range === 'all') {
+    $('r-from').value = ALL_TIME_FROM;
     $('r-to').value = today;
   } else if (b.dataset.range === 'prevmonth') {
     $('r-from').value = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));

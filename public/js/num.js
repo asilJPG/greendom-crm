@@ -47,3 +47,6 @@ export function clearInvalidOnInput(root = document) {
 
 export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 export const round3 = (n) => Math.round((Number(n) || 0) * 1000) / 1000;
+
+// Начало периода «Всё время» (раньше этой даты записей нет)
+export const ALL_TIME_FROM = '2020-01-01';

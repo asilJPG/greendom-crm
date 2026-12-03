@@ -1,7 +1,7 @@
 // Модуль «Акты оплаты» (/payments): журнал всех оплат по контрагентам (поступления и выплаты, как выписка в 1С).
 // Все записи автоматически попадают в Акт сверки соответствующего контрагента.
 import { api, errMsg, newRequestId } from './api.js';
-import { readDecimal, round2 } from './num.js';
+import { readDecimal, round2, ALL_TIME_FROM } from './num.js';
 import { moreBtnHtml, openRowMenu } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -154,6 +154,9 @@ export function initPayments(config) {
       const today = iso(now);
       if (b.dataset.pmrange === 'month') {
         $('pm-from').value = today.slice(0, 8) + '01';
+        $('pm-to').value = today;
+      } else if (b.dataset.pmrange === 'all') {
+        $('pm-from').value = ALL_TIME_FROM;
         $('pm-to').value = today;
       } else if (b.dataset.pmrange === 'prevmonth') {
         $('pm-from').value = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));

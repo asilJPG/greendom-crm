@@ -1,6 +1,6 @@
 // Модуль «Расходы»: полноценный документ «Акт расхода» на отдельной странице (как в iiko / 1С) + категории.
 import { api, errMsg, newRequestId } from './api.js';
-import { parseDecimal, round2 } from './num.js';
+import { parseDecimal, round2, ALL_TIME_FROM } from './num.js';
 import { editBtnHtml, openEntityModal, attachAutocomplete } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -355,6 +355,9 @@ export function initExpenses(config) {
       const now = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)));
       if (b.dataset.erange === 'month') {
         $('e-from').value = today.slice(0, 8) + '01';
+        $('e-to').value = today;
+      } else if (b.dataset.erange === 'all') {
+        $('e-from').value = ALL_TIME_FROM;
         $('e-to').value = today;
       } else if (b.dataset.erange === 'prevmonth') {
         $('e-from').value = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));

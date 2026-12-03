@@ -1,6 +1,6 @@
 // Модуль «Зарплата» (/payroll): штатные работники теплицы (без доступа к сайту) и выдача ЗП / авансов / премий.
 import { api, errMsg, newRequestId } from './api.js';
-import { readDecimal, round2 } from './num.js';
+import { readDecimal, round2, ALL_TIME_FROM } from './num.js';
 import { editBtnHtml, moreBtnHtml, openRowMenu } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -260,6 +260,9 @@ export function initPayroll(config) {
       const today = iso(now);
       if (b.dataset.prrange === 'month') {
         $('pr-from').value = today.slice(0, 8) + '01';
+        $('pr-to').value = today;
+      } else if (b.dataset.prrange === 'all') {
+        $('pr-from').value = ALL_TIME_FROM;
         $('pr-to').value = today;
       } else if (b.dataset.prrange === 'prevmonth') {
         $('pr-from').value = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));
