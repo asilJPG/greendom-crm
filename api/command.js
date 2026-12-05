@@ -5,7 +5,7 @@ const { handler, TZ, logError } = require('../lib/http');
 const { audit } = require('../lib/auth');
 const { cleanPayload, submitOperation, applyStalePending, pendingCount, getStock, PENDING_LIMIT } = require('../lib/warehouse');
 const { notifyIntake, notifySale } = require('../lib/telegram');
-const { rememberMessages, refreshAfterChange, movRef, saleRef } = require('../lib/tgsync');
+const { rememberMessages, refreshAfterChange, resendRecord, movRef, saleRef } = require('../lib/tgsync');
 
 module.exports = handler(
   async (req, res) => {
@@ -45,7 +45,23 @@ module.exports = handler(
     }
 
     const r = await submitOperation(req.user, kind, payload, reqId);
-    if (r.duplicate) return res.status(200).json({ ok: true, duplicate: true, id: r.id, status: r.status, result: r.result });
+    if (r.duplicate) {
+      // Повтор того же запроса (ответ не дошёл до устройства, операция ушла в офлайн-очередь и отправилась снова).
+      // Если сообщение в Telegram в первый раз не ушло — досылаем его сейчас; если ушло — ничего не шлём.
+      const m = (kind === 'intake' || kind === 'sale') && r.status === 'applied' && /(?:приход|продажа) #(\d+)/.exec(r.result || '');
+      if (m) {
+        try {
+          const id = Number(m[1]);
+          const [row] = kind === 'sale'
+            ? await query(`SELECT id FROM movements WHERE device='web' AND sale_id=$1 ORDER BY id LIMIT 1`, [id])
+            : [{ id }];
+          if (row) await resendRecord('web', row.id);
+        } catch (e) {
+          logError('telegram', e);
+        }
+      }
+      return res.status(200).json({ ok: true, duplicate: true, id: r.id, status: r.status, result: r.result });
+    }
     await audit(req, req.user.name, 'command', `#${r.id} ${kind} (${r.targetDevice}) ${r.status}`);
 
     // Уведомление в Telegram-группу о приходе и продаже (не ломает операцию при сбое сети)

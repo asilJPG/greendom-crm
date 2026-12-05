@@ -710,6 +710,65 @@ test('CRM-карточка контрагента, многострочный а
   assert.equal(invGet.body.by_investor[0].share_pct, 100);
 });
 
+test('Telegram: недошедшее сообщение досылается при повторе запроса и кнопкой админа', async () => {
+  await globalThis.__TEST_DB.query('DELETE FROM login_fails');
+  const { cookie: admin } = await signIn(OWNER_PW);
+  const sent = [];
+  let failNext = 0;
+  let msgId = 500;
+  globalThis.__TEST_TG = (html) => {
+    if (failNext > 0) { failNext -= 1; throw new Error('network down'); }
+    sent.push(html);
+    return { message_id: ++msgId };
+  };
+  const post = (kind, request_id, payload) => call(command, { method: 'POST', body: { kind, request_id, payload }, ...as(admin) });
+  try {
+    // 1. Приход записан, но Telegram упал → сообщения нет; устройство повторяет тот же запрос → сообщение досылается один раз
+    failNext = 1;
+    const r1 = await post('intake', 'tg-lost-1', { grade: 'Первый', net_kg: 7.25 });
+    assert.equal(r1.code, 200);
+    assert.equal(sent.length, 0);
+    const r1b = await post('intake', 'tg-lost-1', { grade: 'Первый', net_kg: 7.25 });
+    assert.equal(r1b.body.duplicate, true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /Приход на склад/);
+    assert.match(sent[0], /7\.250 кг/);
+    await post('intake', 'tg-lost-1', { grade: 'Первый', net_kg: 7.25 });
+    assert.equal(sent.length, 1, 'третий повтор не шлёт второе сообщение');
+
+    // 2. Продажа: то же самое
+    failNext = 1;
+    const sale = { customer: 'Досыл', items: [{ grade: 'Первый', net_kg: 1, price_per_kg: 50000, amount: 50000 }] };
+    await post('sale', 'tg-lost-s', sale);
+    assert.equal(sent.length, 1);
+    await post('sale', 'tg-lost-s', sale);
+    assert.equal(sent.length, 2);
+    assert.match(sent[1], /Продажа №/);
+    assert.match(sent[1], /Досыл/);
+
+    // 3. Приход без повтора: в истории помечен tg_sent=false, админ отправляет вручную
+    failNext = 1;
+    const r3 = await post('intake', 'tg-lost-3', { grade: 'Второй', net_kg: 3.5 });
+    const movId = Number(/приход #(\d+)/.exec(r3.body.result)[1]);
+    const hist = await call(movements, { query: { type: 'in', limit: '50' }, ...as(admin) });
+    const row = hist.body.find((m) => m.device === 'web' && m.id === movId);
+    assert.equal(row.tg_sent, false);
+    assert.equal(hist.body.find((m) => m.device === 'web' && /7\.25/.test(String(m.net_kg))).tg_sent, true);
+
+    const rs = await call(status, { method: 'POST', query: { resource: 'tg_resend' }, body: { device: 'web', id: movId }, ...as(admin) });
+    assert.equal(rs.code, 200, JSON.stringify(rs.body));
+    assert.equal(sent.length, 3);
+    assert.match(sent[2], /3\.500 кг/);
+    const again = await call(status, { method: 'POST', query: { resource: 'tg_resend' }, body: { device: 'web', id: movId }, ...as(admin) });
+    assert.equal(again.code, 409);
+    assert.equal(sent.length, 3);
+    const hist2 = await call(movements, { query: { type: 'in', limit: '50' }, ...as(admin) });
+    assert.equal(hist2.body.find((m) => m.device === 'web' && m.id === movId).tg_sent, true);
+  } finally {
+    delete globalThis.__TEST_TG;
+  }
+});
+
 test('Telegram-бот: уведомления о приходе и продаже с сайта и моноблока без дублей', async () => {
   await globalThis.__TEST_DB.query('DELETE FROM login_fails');
   const { cookie: admin } = await signIn(OWNER_PW);

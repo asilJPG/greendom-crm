@@ -485,6 +485,8 @@ function renderSaleCart() {
 //  • исправить — только администратор (любая запись);
 //  • отменить — администратор (любая запись) или складовщик: только свои записи с сайта (device 'web') за сегодня.
 //    Записи моноблока правит/отменяет только администратор, и такие правки ждут склад.
+// С этого момента сайт запоминает отправленные в Telegram сообщения: у более старых записей пометку «не отправлено» не показываем
+const TG_TRACK_FROM = '2026-11-30 20:15:00';
 const isWebRow = (m) => m.device === 'web';
 function rowPerms(m) {
   const me = state.me;
@@ -500,7 +502,8 @@ function rowPerms(m) {
 
 function hasRowActions(m) {
   const p = rowPerms(m);
-  return p.invoice || p.edit || p.cancel || p.restore;
+  const tg = state.me && state.me.role === 'admin' && m.tg_sent === false && (m.type === 'in' || m.sale_id);
+  return p.invoice || p.edit || p.cancel || p.restore || tg;
 }
 
 async function openSaleInvoice(m) {
@@ -550,6 +553,18 @@ function buildHistMenuItems(m) {
       },
     });
   }
+  // Сообщение в Telegram не дошло — админ отправляет его вручную (пункт есть, пока сообщения нет)
+  if (state.me && state.me.role === 'admin' && m.tg_sent === false && (m.type === 'in' || m.sale_id)) {
+    items.push({
+      label: 'Отправить в Telegram',
+      onClick: async () => {
+        const r = await api('POST', '/api/status?resource=tg_resend', { device: m.device, id: m.id });
+        if (!r.ok) { toast(errMsg(r), true); return; }
+        toast('Отправлено в Telegram');
+        loadHistory();
+      },
+    });
+  }
   if (p.restore) {
     const title = m.sale_id ? 'Восстановить продажу' : 'Восстановить запись';
     items.push({
@@ -577,7 +592,8 @@ async function loadHistory() {
     return `<div class="hi ${cancelled ? 'cancelled' : ''}" style="--tc:${col};align-items:center"><div class="bar" style="align-self:stretch"></div><div class="l" style="flex:1;min-width:0">` +
       `<div class="t" style="font-weight:600">${esc(m.grade)} · ${kg(m.net_kg)} кг${m.manual ? ' *' : ''}</div>` +
       `<div class="s small muted"><span class="badge ${tc}">${tn}</span> ${dm(m.ts.slice(0, 10))} ${esc(m.ts.slice(11, 16))}${who ? ' · ' + esc(who) : ''}</div>` +
-      `${cancelled ? `<div class="small muted">отмена: ${esc(m.cancel_reason || '')}</div>` : ''}</div>` +
+      `${cancelled ? `<div class="small muted">отмена: ${esc(m.cancel_reason || '')}</div>` : ''}` +
+      `${state.me && state.me.role === 'admin' && m.tg_sent === false && (m.type === 'in' || m.sale_id) && !cancelled && m.ts >= TG_TRACK_FROM ? '<div class="small" style="color:#b45309">не отправлено в Telegram</div>' : ''}</div>` +
       `<div class="r" style="display:flex;align-items:center;gap:6px;flex:none">` +
       `${m.type === 'out' ? `<span style="font-weight:700;white-space:nowrap">${money(m.amount)}</span>` : ''}` +
       `${canAct ? moreBtnHtml(`data-hm="${esc(key)}"`, 'Действия с записью') : ''}</div></div>`;

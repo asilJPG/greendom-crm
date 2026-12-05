@@ -38,7 +38,10 @@ module.exports = handler(async (req, res) => {
   params.push(bySale ? 500 : limit);
   const rows = await query(
     `SELECT device, id, sale_id, to_char(ts,'YYYY-MM-DD HH24:MI:SS') AS ts, type, grade, gross_kg, tare_kg, net_kg, manual, worker, note,
-            customer, price_per_kg, amount, user_name, status, cancel_reason
+            customer, price_per_kg, amount, user_name, status, cancel_reason,
+            EXISTS (SELECT 1 FROM tg_messages t WHERE t.ref = CASE WHEN movements.sale_id IS NOT NULL
+                      THEN 'sale:' || movements.device || ':' || movements.sale_id
+                      ELSE 'mov:' || movements.device || ':' || movements.id END) AS tg_sent
      FROM movements ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
      ORDER BY ${bySale ? 'device, id' : 'ts DESC, id DESC'} LIMIT $${params.length}`,
     params
