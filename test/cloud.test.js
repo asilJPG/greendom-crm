@@ -728,6 +728,8 @@ test('Telegram: недошедшее сообщение досылается п�
     const r1 = await post('intake', 'tg-lost-1', { grade: 'Первый', net_kg: 7.25 });
     assert.equal(r1.code, 200);
     assert.equal(sent.length, 0);
+    const jr = await globalThis.__TEST_DB.query(`SELECT detail FROM audit_log WHERE action='telegram' ORDER BY id DESC LIMIT 1`);
+    assert.match(jr[0].detail, /приход: не отправлено — network down/);
     const r1b = await post('intake', 'tg-lost-1', { grade: 'Первый', net_kg: 7.25 });
     assert.equal(r1b.body.duplicate, true);
     assert.equal(sent.length, 1);

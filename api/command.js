@@ -70,6 +70,7 @@ module.exports = handler(
         const { byGrade } = await getStock().catch(() => ({ byGrade: {} }));
         const sent = await notifyIntake({ grade: payload.grade, net_kg: payload.net_kg, balance_kg: byGrade[payload.grade], user_name: req.user.name, note: payload.note });
         if (r.rows && r.rows[0]) await rememberMessages(movRef('web', r.rows[0].id), sent);
+        await auditTgFailure(req, `приход #${r.rows && r.rows[0] ? r.rows[0].id : '?'}`, sent);
       } else if (kind === 'sale') {
         const [dev] = await query(`SELECT currency FROM devices ORDER BY last_seen DESC LIMIT 1`).catch(() => []);
         const sent = await notifySale({
@@ -83,15 +84,28 @@ module.exports = handler(
           note: payload.note,
         });
         if (r.sale_id) await rememberMessages(saleRef('web', r.sale_id), sent);
+        await auditTgFailure(req, `продажа #${r.sale_id || '?'}`, sent);
       } else if (r.status === 'applied' && ['edit', 'cancel_movement', 'cancel_sale', 'restore_movement', 'restore_sale'].includes(kind)) {
         // Исправление/отмена: правим уже отправленное сообщение, новое не шлём
         await refreshAfterChange(kind, payload, req.user.name);
       }
     } catch (e) {
       logError('telegram', e);
+      if (kind === 'intake' || kind === 'sale') {
+        await audit(req, req.user.name, 'telegram', `${kind === 'sale' ? 'продажа' : 'приход'}: не отправлено — ${String(e.message || e).slice(0, 200)}`).catch(() => {});
+      }
     }
 
     return res.status(200).json({ ok: true, id: r.id, status: r.status, result: r.result, applied_cloud: r.status === 'applied' });
   },
   { method: ['GET', 'POST', 'PATCH'], roles: ['keeper', 'admin'] }
 );
+
+// Сообщение в Telegram не ушло — причину пишем в «Журнал» (логи Vercel хранятся всего час).
+async function auditTgFailure(req, what, sent) {
+  if (!sent || sent.ok) return;
+  const why = sent.configured === false
+    ? 'Telegram не настроен'
+    : (sent.results || []).filter((x) => !x.ok).map((x) => `${x.status || 'нет ответа'} ${x.description || ''}`.trim()).join('; ');
+  await audit(req, req.user.name, 'telegram', `${what}: не отправлено — ${why}`.slice(0, 300)).catch(() => {});
+}
