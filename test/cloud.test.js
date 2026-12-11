@@ -761,6 +761,8 @@ test('Telegram: недошедшее сообщение досылается п�
     assert.equal(rs.code, 200, JSON.stringify(rs.body));
     assert.equal(sent.length, 3);
     assert.match(sent[2], /3\.500 кг/);
+    assert.match(sent[2], /Досылка: сообщение не ушло вовремя \(запись от \d\d\.\d\d \d\d:\d\d\)/);
+    assert.match(sent[0], /Досылка/);
     const again = await call(status, { method: 'POST', query: { resource: 'tg_resend' }, body: { device: 'web', id: movId }, ...as(admin) });
     assert.equal(again.code, 409);
     assert.equal(sent.length, 3);
