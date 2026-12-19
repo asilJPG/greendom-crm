@@ -92,13 +92,24 @@ function renderBarChart(days) {
     </div>`;
 }
 
+// Под выручкой: полоска оплачено/в долг и подпись; «в долг» открывает должников за период
+function revPaidHtml(s) {
+  const amt = Number(s.amount || 0);
+  if (amt <= 0 || s.unpaid == null) return '';
+  const unpaid = Number(s.unpaid || 0);
+  const paidPct = Math.max(0, Math.min(100, Math.round(((amt - unpaid) / amt) * 1000) / 10));
+  const bar = `<div class="paybar" title="оплачено ${paidPct}%"><span class="pd" style="width:${paidPct}%"></span><span class="ud" style="width:${(100 - paidPct).toFixed(1)}%"></span></div>`;
+  if (unpaid <= 0) return `${bar}<div class="subk">всё оплачено</div>`;
+  return `${bar}<div class="subk">оплачено ${money(s.paid)} · <span class="debt-link" data-drill="rev-unpaid" role="button" tabindex="0">в долг ${money(unpaid)} ›</span></div>`;
+}
+
 function debtKpi(cur) {
   const ds = debtSummary();
   if (!ds) return '';
   return `
       <div class="kpi kpi-debt pnl-click" data-drill="debts" role="button" tabindex="0">
         <div class="k">Должны нам <span class="pnl-arr">›</span></div>
-        <div class="v" style="${ds.total > 0 ? 'color:var(--grn)' : ''}">${money(ds.total)} <small>${esc(cur)}</small></div>
+        <div class="v" style="${ds.total > 0 ? 'color:var(--red)' : ''}">${money(ds.total)} <small>${esc(cur)}</small></div>
         <div class="subk">должников: ${ds.owe.length} · на сегодня</div>
       </div>`;
 }
@@ -133,7 +144,7 @@ function renderPnl(d) {
         <div class="k">Выручка ${deltaBadge(s.amount, p.amount)}</div>
         <div class="v">${money(s.amount)} <small>${esc(cur)}</small></div>
         <div class="subk">${kg(s.out_kg)} кг · ср. ${s.avg_price ? money(s.avg_price) : '—'}</div>
-        ${s.unpaid > 0 ? `<div class="subk">оплачено ${money(s.paid)} · <b style="color:var(--amb)">в долг ${money(s.unpaid)}</b></div>` : s.amount > 0 && s.unpaid === 0 ? '<div class="subk">всё оплачено</div>' : ''}
+        ${revPaidHtml(s)}
       </div>
       <div class="kpi">
         <div class="k">Операционные расходы ${deltaBadge(s.expenses_total, p.expenses_total, true)}</div>
@@ -308,6 +319,21 @@ function openDrill(kind, key, d) {
         <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b>−${money(e.amount)} ${esc(cur)}</b><span class="pnl-arr">›</span></div>
       </li>`;
     }).join('')}</ul>` : '<div class="empty">Актов расхода за период нет</div>';
+  } else if (kind === 'rev-unpaid') {
+    const list = (d.by_customer || []).filter((c) => c.unpaid > 0).sort((a, b) => b.unpaid - a.unpaid);
+    const byName = Object.fromEntries((debtRows || []).map((c) => [String(c.name).trim().toLowerCase(), c]));
+    title = 'Выручка — не оплачено';
+    sub += ` · покупателей: ${list.length} · ${money(d.summary.unpaid)} ${cur} из ${money(d.summary.amount)}`;
+    html = list.length ? `<ul class="list">${list.map((c) => {
+      const cp = byName[String(c.customer).trim().toLowerCase()];
+      return `<li class="li${cp ? ' click-row' : ''}"${cp ? ` data-drill-cp="${cp.id}"` : ''}>
+        <div class="l">
+          <div class="t">${esc(c.customer)}</div>
+          <div class="s">продажи за период: ${money(c.amount)} · оплачено: ${money(c.amount - c.unpaid)}</div>
+        </div>
+        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(--red)">${money(c.unpaid)} ${esc(cur)}</b>${cp ? '<span class="pnl-arr">›</span>' : ''}</div>
+      </li>`;
+    }).join('')}</ul>` : '<div class="empty">Всё оплачено</div>';
   } else if (kind === 'debts') {
     const ds = debtSummary() || { owe: [], weOwe: [], total: 0, weOweTotal: 0 };
     title = 'Долги контрагентов';
@@ -324,7 +350,7 @@ function openDrill(kind, key, d) {
           <div class="t">${esc(c.name)}</div>
           <div class="s">${stats || '—'}</div>
         </div>
-        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(${neg ? '--red' : '--grn'})">${money(Math.abs(c.balance))} ${esc(cur)}</b><span class="pnl-arr">›</span></div>
+        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(${neg ? '--amb' : '--red'})">${money(Math.abs(c.balance))} ${esc(cur)}</b><span class="pnl-arr">›</span></div>
       </li>`;
     };
     html = ds.owe.length ? `<ul class="list">${ds.owe.map((c) => row(c, false)).join('')}</ul>` : '<div class="empty">Никто не должен</div>';
@@ -414,7 +440,7 @@ function renderBody() {
   });
 
   $('r-body').querySelectorAll('[data-drill]').forEach((tr) => {
-    tr.onclick = () => openDrill(tr.dataset.drill, tr.dataset.key || '', d);
+    tr.onclick = (e) => { if (e) e.stopPropagation(); openDrill(tr.dataset.drill, tr.dataset.key || '', d); };
     if (tr.getAttribute('role') === 'button') {
       tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.onclick(); } };
     }

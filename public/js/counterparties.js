@@ -77,12 +77,12 @@ function renderList() {
   $('cp-kpis').innerHTML = `
     <div class="kpi">
       <div class="k">Должны нам (дебиторка)</div>
-      <div class="v" style="color:var(--grn)">${money(debTotal)} <small>${esc(cur)}</small></div>
+      <div class="v" style="color:${debTotal > 0 ? 'var(--red)' : 'var(--ink)'}">${money(debTotal)} <small>${esc(cur)}</small></div>
       <div class="subk">контрагентов: ${activeRows.filter((r) => r.balance > 0).length}</div>
     </div>
     <div class="kpi">
       <div class="k">Должны мы (кредиторка)</div>
-      <div class="v" style="color:${credTotal > 0 ? 'var(--red)' : 'var(--ink)'}">${money(credTotal)} <small>${esc(cur)}</small></div>
+      <div class="v" style="color:${credTotal > 0 ? 'var(--amb)' : 'var(--ink)'}">${money(credTotal)} <small>${esc(cur)}</small></div>
       <div class="subk">контрагентов: ${activeRows.filter((r) => r.balance < 0).length}</div>
     </div>`;
 
