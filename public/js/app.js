@@ -1190,6 +1190,18 @@ $('q-apply').onclick = async () => {
   }
 };
 
+// Правка продажи: меняешь вес или цену — сумма пересчитывается (вес × цена). Сумму можно поправить вручную после.
+function edRecalcAmount() {
+  const m = state.edTarget;
+  if (!m || m.type !== 'out') return;
+  const kgV = parseDecimal($('ed-kg').value);
+  const prV = parseDecimal($('ed-price').value);
+  if (!(kgV > 0) || prV === null || Number.isNaN(prV) || prV < 0) return;
+  $('ed-amount').value = String(round2(kgV * prV));
+}
+$('ed-kg').addEventListener('input', edRecalcAmount);
+$('ed-price').addEventListener('input', edRecalcAmount);
+
 $('ed-cancel').onclick = () => $('ed-dlg').close();
 $('ed-ok').onclick = async () => {
   const btn = $('ed-ok');

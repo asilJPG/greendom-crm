@@ -1,4 +1,4 @@
-const { query, ensureSchema } = require('../lib/db');
+const { query, ensureSchema, housekeeping } = require('../lib/db');
 const { checkOrigin, logError } = require('../lib/http');
 const { verifyPassword, encryptPassword, DUMMY_HASH, makeSessionValue, sessionCookie, clientIp, audit } = require('../lib/auth');
 
@@ -45,6 +45,7 @@ module.exports = async (req, res) => {
       await query('UPDATE app_users SET last_login=now() WHERE id=$1', [match.id]);
     }
     await audit(req, match.name, 'login');
+    await housekeeping().catch((e) => logError('housekeeping', e)); // уборка не должна мешать входу
     res.setHeader('Set-Cookie', sessionCookie(makeSessionValue(match), 12 * 3600));
     res.status(200).json({ ok: true, name: match.name, role: match.role, must_change: false });
   } catch (e) {
