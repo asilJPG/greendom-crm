@@ -145,7 +145,15 @@ function renderList() {
   });
 }
 
+let pendingOpenId = null; // открыть карточку после загрузки (переход из отчёта)
+export function openCounterpartyOnLoad(id) {
+  pendingOpenId = id;
+  detailTab = 'rec';
+}
+
 export async function loadCounterparties(keepCpId = null) {
+  if (!keepCpId && pendingOpenId) keepCpId = pendingOpenId;
+  pendingOpenId = null;
   const r = await api('GET', '/api/report?resource=reconcile');
   if (!r.ok) return;
   rows = r.data.counterparties || [];

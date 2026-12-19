@@ -8,7 +8,7 @@ import { initExpenses, loadExpenses, openExpenseById } from './expenses.js';
 import { initPayments, loadPayments } from './payments.js';
 import { initPayroll, loadPayroll } from './payroll.js';
 import { initRefs, loadRefs } from './refs.js';
-import { initCounterparties, loadCounterparties } from './counterparties.js';
+import { initCounterparties, loadCounterparties, openCounterpartyOnLoad } from './counterparties.js';
 import { initInvestments, loadInvestments } from './investments.js';
 import { editBtnHtml, moreBtnHtml, openRowMenu, attachAutocomplete } from './ui.js';
 import { initNumpad } from './numpad.js';
@@ -1269,6 +1269,10 @@ initReport({
   openExpenseAct: async (id) => {
     navigate('expenses');
     await openExpenseById(id);
+  },
+  openCounterparty: (id) => {
+    openCounterpartyOnLoad(id);
+    navigate('counterparties');
   },
 });
 initExpenses({
