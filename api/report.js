@@ -91,7 +91,7 @@ module.exports = handler(async (req, res) => {
   const prevW = makeWhere(1);
   const pp = [pFrom, pTo, ...prevW.extra];
 
-  const [by_grade, by_day, by_worker, by_customer, [manual], [cancelled], [prevRow], saleRows, filterGrades, filterCustomers, expByCat, [prevExpRow], expenseDocs, lossDocs, balances, salesAfter] = await Promise.all([
+  const [by_grade, by_day, by_worker, by_customer, [manual], [cancelled], [prevRow], saleRows, filterGrades, filterCustomers, expByCat, [prevExpRow], expenseDocs, lossDocs, balances, salesAfter, custIds] = await Promise.all([
     query(
       `SELECT grade,
          ${R3(`SUM(CASE WHEN type='in' THEN net_kg ELSE 0 END)`)} AS in_kg,
@@ -162,7 +162,9 @@ module.exports = handler(async (req, res) => {
        WHERE type='out' AND status='active' AND customer IS NOT NULL AND trim(customer)<>'' AND ts::date > $1::date GROUP BY 1`,
       [to]
     ),
+    query(`SELECT lower(trim(name)) AS k, MIN(id)::int AS id FROM customers WHERE active = true GROUP BY 1`),
   ]);
+  const custIdMap = Object.fromEntries(custIds.map((r) => [r.k, r.id]));
   // Неоплаченная часть выручки периода. Оплаты привязаны к контрагенту, а не к продаже,
   // поэтому оплата гасит самые старые продажи (FIFO): долг покупателя сейчас приходится на последние продажи.
   // Сначала он ложится на продажи после конца периода, остаток — на продажи периода (не больше их суммы).
@@ -191,6 +193,7 @@ module.exports = handler(async (req, res) => {
   const enrichedCustomers = by_customer.map((c) => ({
     ...c,
     unpaid: unpaidOf(c),
+    cp_id: custIdMap[String(c.customer || '').trim().toLowerCase()] || null,
     avg_price: c.kg > 0 ? r2(c.amount / c.kg) : null,
     share_pct: totalAmt > 0 ? Math.round((c.amount / totalAmt) * 1000) / 10 : 0,
   }));

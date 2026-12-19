@@ -9,7 +9,6 @@ const money = (v) => Number(v || 0).toLocaleString('ru-RU', { maximumFractionDig
 const dm = (s) => s.slice(8, 10) + '.' + s.slice(5, 7);
 
 let lastData = null;
-let debtRows = null; // сальдо контрагентов на сегодня (тот же расчёт, что на странице «Контрагенты»)
 let subTab = 'pnl'; // pnl | days | buyers
 let chartMetric = 'amount'; // amount | out_kg | in_kg
 let deps = { cur: () => 'сум', crop: () => 'Клубника', gradeColor: () => '#1b1b1b', openHistoryDay: () => {}, openExpenseAct: () => {}, openCounterparty: () => {} };
@@ -21,20 +20,6 @@ function deltaBadge(cur, prev, invert = false) {
   const good = invert ? pct < 0 : pct > 0;
   const arrow = pct > 0 ? '▲' : '▼';
   return `<span class="delta ${good ? 'up' : 'dn'}">${arrow} ${Math.abs(pct)}%</span>`;
-}
-
-// Общий долг контрагентов перед нами: сумма положительных сальдо по активным контрагентам (за всё время, на сегодня).
-function debtSummary() {
-  if (!debtRows) return null;
-  const active = debtRows.filter((r) => r.active);
-  const owe = active.filter((r) => r.balance > 0).sort((a, b) => b.balance - a.balance);
-  const weOwe = active.filter((r) => r.balance < 0).sort((a, b) => a.balance - b.balance);
-  return {
-    owe,
-    weOwe,
-    total: owe.reduce((a, r) => a + r.balance, 0),
-    weOweTotal: weOwe.reduce((a, r) => a + Math.abs(r.balance), 0),
-  };
 }
 
 function renderBarChart(days) {
@@ -103,17 +88,6 @@ function revPaidHtml(s) {
   return `${bar}<div class="subk">оплачено ${money(s.paid)} · <span class="debt-link" data-drill="rev-unpaid" role="button" tabindex="0">в долг ${money(unpaid)} ›</span></div>`;
 }
 
-function debtKpi(cur) {
-  const ds = debtSummary();
-  if (!ds) return '';
-  return `
-      <div class="kpi kpi-debt pnl-click" data-drill="debts" role="button" tabindex="0">
-        <div class="k">Должны нам <span class="pnl-arr">›</span></div>
-        <div class="v" style="${ds.total > 0 ? 'color:var(--red)' : ''}">${money(ds.total)} <small>${esc(cur)}</small></div>
-        <div class="subk">должников: ${ds.owe.length} · на сегодня</div>
-      </div>`;
-}
-
 // Классический Отчёт о прибылях и убытках (ОПиУ / P&L как в iiko)
 function renderPnl(d) {
   const s = d.summary;
@@ -161,7 +135,6 @@ function renderPnl(d) {
         <div class="v">${s.margin_pct || 0}<small>%</small></div>
         <div class="subk">потери: ${kg(s.loss_kg)} кг (${s.loss_pct}%)</div>
       </div>
-      ${debtKpi(cur)}
     </div>
 
     <div class="card">
@@ -321,43 +294,18 @@ function openDrill(kind, key, d) {
     }).join('')}</ul>` : '<div class="empty">Актов расхода за период нет</div>';
   } else if (kind === 'rev-unpaid') {
     const list = (d.by_customer || []).filter((c) => c.unpaid > 0).sort((a, b) => b.unpaid - a.unpaid);
-    const byName = Object.fromEntries((debtRows || []).map((c) => [String(c.name).trim().toLowerCase(), c]));
     title = 'Выручка — не оплачено';
     sub += ` · покупателей: ${list.length} · ${money(d.summary.unpaid)} ${cur} из ${money(d.summary.amount)}`;
     html = list.length ? `<ul class="list">${list.map((c) => {
-      const cp = byName[String(c.customer).trim().toLowerCase()];
-      return `<li class="li${cp ? ' click-row' : ''}"${cp ? ` data-drill-cp="${cp.id}"` : ''}>
+      const cpId = c.cp_id;
+      return `<li class="li${cpId ? ' click-row' : ''}"${cpId ? ` data-drill-cp="${cpId}"` : ''}>
         <div class="l">
           <div class="t">${esc(c.customer)}</div>
           <div class="s">продажи за период: ${money(c.amount)} · оплачено: ${money(c.amount - c.unpaid)}</div>
         </div>
-        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(--red)">${money(c.unpaid)} ${esc(cur)}</b>${cp ? '<span class="pnl-arr">›</span>' : ''}</div>
+        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(--red)">${money(c.unpaid)} ${esc(cur)}</b>${cpId ? '<span class="pnl-arr">›</span>' : ''}</div>
       </li>`;
     }).join('')}</ul>` : '<div class="empty">Всё оплачено</div>';
-  } else if (kind === 'debts') {
-    const ds = debtSummary() || { owe: [], weOwe: [], total: 0, weOweTotal: 0 };
-    title = 'Долги контрагентов';
-    sub = `на сегодня, за всё время · должников: ${ds.owe.length} · ${money(ds.total)} ${cur}`;
-    const row = (c, neg) => {
-      const stats = [
-        c.sales_total ? `продажи: ${money(c.sales_total)}` : '',
-        c.paid_in ? `оплачено нам: ${money(c.paid_in)}` : '',
-        c.expenses_total ? `расходы: ${money(c.expenses_total)}` : '',
-        c.paid_out ? `выплачено: ${money(c.paid_out)}` : '',
-      ].filter(Boolean).join(' · ');
-      return `<li class="li click-row" data-drill-cp="${c.id}">
-        <div class="l">
-          <div class="t">${esc(c.name)}</div>
-          <div class="s">${stats || '—'}</div>
-        </div>
-        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(${neg ? '--amb' : '--red'})">${money(Math.abs(c.balance))} ${esc(cur)}</b><span class="pnl-arr">›</span></div>
-      </li>`;
-    };
-    html = ds.owe.length ? `<ul class="list">${ds.owe.map((c) => row(c, false)).join('')}</ul>` : '<div class="empty">Никто не должен</div>';
-    if (ds.weOwe.length) {
-      html += `<h2 style="margin:18px 0 6px">Мы должны <span class="small muted" style="font-weight:400">${money(ds.weOweTotal)} ${esc(cur)}</span></h2>
-        <ul class="list">${ds.weOwe.map((c) => row(c, true)).join('')}</ul>`;
-    }
   } else if (kind === 'loss') {
     const list = d.loss_docs || [];
     title = 'Потери (списание и брак)';
@@ -479,10 +427,8 @@ function buildReportQuery(extra = '') {
 
 export async function loadReport() {
   showReportView('main');
-  // Долги — за всё время, от периода и фильтров отчёта не зависят
-  const [r, dr] = await Promise.all([api('GET', buildReportQuery()), api('GET', '/api/report?resource=reconcile')]);
+  const r = await api('GET', buildReportQuery());
   if (!r.ok) return;
-  debtRows = dr.ok ? (dr.data.counterparties || []) : null;
   lastData = r.data;
   syncFilterSelects(r.data.filters || {});
   renderBody();
