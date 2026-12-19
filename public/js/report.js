@@ -133,6 +133,7 @@ function renderPnl(d) {
         <div class="k">Выручка ${deltaBadge(s.amount, p.amount)}</div>
         <div class="v">${money(s.amount)} <small>${esc(cur)}</small></div>
         <div class="subk">${kg(s.out_kg)} кг · ср. ${s.avg_price ? money(s.avg_price) : '—'}</div>
+        ${s.unpaid > 0 ? `<div class="subk">оплачено ${money(s.paid)} · <b style="color:var(--amb)">в долг ${money(s.unpaid)}</b></div>` : s.amount > 0 && s.unpaid === 0 ? '<div class="subk">всё оплачено</div>' : ''}
       </div>
       <div class="kpi">
         <div class="k">Операционные расходы ${deltaBadge(s.expenses_total, p.expenses_total, true)}</div>

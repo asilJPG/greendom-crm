@@ -595,6 +595,11 @@ test('контрагенты, оплаты, акт сверки и детали�
   assert.ok(Array.isArray(rep.body.expense_docs));
   assert.ok(Array.isArray(rep.body.loss_docs));
   assert.ok(rep.body.sales.some((s) => s.customer === 'Корзинка'));
+  // Неоплаченная часть выручки: у Корзинки из 500 000 в долг 200 000
+  const korzRep = rep.body.by_customer.find((c) => c.customer === 'Корзинка');
+  assert.equal(korzRep.unpaid, 200000);
+  assert.equal(rep.body.summary.paid + rep.body.summary.unpaid, rep.body.summary.amount);
+  assert.ok(rep.body.summary.unpaid >= 200000);
 });
 
 test('CRM-карточка контрагента, многострочный акт расхода и раздел Инвестиции', async () => {

@@ -1,7 +1,7 @@
 const { query } = require('../lib/db');
 const { handler, dateRange } = require('../lib/http');
 const { handleExpenses, PNL_DATE_SQL } = require('../lib/expenses');
-const { handlePayments, handleReconcile } = require('../lib/reconcile');
+const { handlePayments, handleReconcile, balanceAggregates } = require('../lib/reconcile');
 const { handleInvestments } = require('../lib/investments');
 const { handlePayroll } = require('../lib/payroll');
 
@@ -91,7 +91,7 @@ module.exports = handler(async (req, res) => {
   const prevW = makeWhere(1);
   const pp = [pFrom, pTo, ...prevW.extra];
 
-  const [by_grade, by_day, by_worker, by_customer, [manual], [cancelled], [prevRow], saleRows, filterGrades, filterCustomers, expByCat, [prevExpRow], expenseDocs, lossDocs] = await Promise.all([
+  const [by_grade, by_day, by_worker, by_customer, [manual], [cancelled], [prevRow], saleRows, filterGrades, filterCustomers, expByCat, [prevExpRow], expenseDocs, lossDocs, balances, salesAfter] = await Promise.all([
     query(
       `SELECT grade,
          ${R3(`SUM(CASE WHEN type='in' THEN net_kg ELSE 0 END)`)} AS in_kg,
@@ -156,7 +156,23 @@ module.exports = handler(async (req, res) => {
        ORDER BY ts DESC, id DESC LIMIT 300`,
       p
     ),
+    balanceAggregates(),
+    query(
+      `SELECT lower(trim(customer)) AS k, ${R2('COALESCE(SUM(amount),0)')} AS amt FROM movements
+       WHERE type='out' AND status='active' AND customer IS NOT NULL AND trim(customer)<>'' AND ts::date > $1::date GROUP BY 1`,
+      [to]
+    ),
   ]);
+  // Неоплаченная часть выручки периода. Оплаты привязаны к контрагенту, а не к продаже,
+  // поэтому оплата гасит самые старые продажи (FIFO): долг покупателя сейчас приходится на последние продажи.
+  // Сначала он ложится на продажи после конца периода, остаток — на продажи периода (не больше их суммы).
+  const afterMap = Object.fromEntries(salesAfter.map((r) => [r.k, Number(r.amt || 0)]));
+  const unpaidOf = (c) => {
+    const k = String(c.customer || '').trim().toLowerCase();
+    if (!k) return 0;
+    const debt = balances.balanceOf(k) - (afterMap[k] || 0);
+    return r2(Math.min(Math.max(debt, 0), Number(c.amount || 0)));
+  };
 
   const totalIn = r3(by_grade.reduce((a, x) => a + x.in_kg, 0));
   const totalOut = r3(by_grade.reduce((a, x) => a + x.out_kg, 0));
@@ -174,6 +190,7 @@ module.exports = handler(async (req, res) => {
 
   const enrichedCustomers = by_customer.map((c) => ({
     ...c,
+    unpaid: unpaidOf(c),
     avg_price: c.kg > 0 ? r2(c.amount / c.kg) : null,
     share_pct: totalAmt > 0 ? Math.round((c.amount / totalAmt) * 1000) / 10 : 0,
   }));
@@ -219,6 +236,7 @@ module.exports = handler(async (req, res) => {
   const pProfit = r2(pAmt - pExp);
   const avgPrice = totalOut > 0 ? r2(totalAmt / totalOut) : null;
   const lossValue = avgPrice ? r2(lossKg * avgPrice) : 0;
+  const unpaidTotal = r2(enrichedCustomers.reduce((a, c) => a + c.unpaid, 0));
   const marginPct = totalAmt > 0 ? Math.round((netProfit / totalAmt) * 1000) / 10 : 0;
   const by_expense_category = expByCat.map((x) => ({
     ...x,
@@ -238,6 +256,8 @@ module.exports = handler(async (req, res) => {
       loss_pct: lossPct,
       loss_value: lossValue,
       amount: totalAmt,
+      unpaid: unpaidTotal,
+      paid: r2(totalAmt - unpaidTotal),
       expenses_total: expensesTotal,
       net_profit: netProfit,
       margin_pct: marginPct,
