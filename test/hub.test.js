@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const { PGlite } = require('@electric-sql/pglite');
-const jose = require('jose');
+let jose; // только ES-модуль: загружается в первом тесте через import(), как в среде Vercel
 
 process.env.INGEST_TOKEN = 'ingest-token-for-tests-0123456789abcdef';
 process.env.SESSION_SECRET = 'session-secret-for-tests-0123456789';
@@ -128,6 +128,7 @@ const errOf = (r) => (r.code === 303 && r.headers.Location.startsWith('/hub-erro
 
 let OWNER, KEEPER, OFF;
 test('подготовка: ключи тестового хаба и профили', async () => {
+  jose = await import('jose');
   const { publicKey, privateKey } = await jose.generateKeyPair('RS256', { extractable: true });
   keys = { priv: privateKey, kid: 'test-2026-01' };
   const jwk = await jose.exportJWK(publicKey);
@@ -224,7 +225,7 @@ test('trusted: cookie живёт до меньшего из 8 часов и ко
 
 test('ошибки callback: подмена state, нет транзакции, повтор кода, неверный verifier, отказ, code+error, дубли', async () => {
   // подмена state
-  let x = await hubLogin({ uid: String(OWNER) }, { query: ({ code, state }) => ({ code, state: state.slice(0, -2) + 'AA' }) });
+  let x = await hubLogin({ uid: String(OWNER) }, { query: ({ code, state }) => ({ code, state: state.slice(0, -1) + (state.endsWith('A') ? 'B' : 'A') }) });
   assert.ok(['expired', 'request'].includes(errOf(x.r)), x.r.headers.Location);
   assert.equal(x.cs, null);
   // без cookie транзакции (другой браузер)
