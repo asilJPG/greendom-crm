@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   // API-запросы не кешируем в SW — для них работает IndexedDB в offline.js
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/hub-error') return;
 
   // Network-first: при наличии сети всегда берём свежий деплой и обновляем кеш;
   // при пропаже сети отдаём кеш (для SPA-маршрутов — /index.html).

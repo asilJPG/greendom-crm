@@ -1,6 +1,7 @@
 const { query, ensureSchema, housekeeping } = require('../lib/db');
 const { checkOrigin, logError } = require('../lib/http');
 const { verifyPassword, encryptPassword, DUMMY_HASH, makeSessionValue, sessionCookie, clientIp, audit } = require('../lib/auth');
+const hub = require('../lib/hub');
 
 // Вход по одному паролю: имени нет, пароль определяет пользователя и его роль.
 // Из-за этого подбор проще (достаточно угадать пароль любого пользователя), поэтому два предела:
@@ -10,6 +11,21 @@ const MAX_FAILS_ALL = 25;
 const WINDOW_MIN = 15;
 
 module.exports = async (req, res) => {
+  // GET /api/hub/start и /api/hub/callback (vercel.json переписывает их сюда с ?__hub=...): вход через Lokma Hub, см. lib/hub.js.
+  // Отдельные файлы в api/ не заводим: лимит функций Vercel Hobby.
+  const hubRoute = req.query && req.query.__hub;
+  if (hubRoute === 'start' || hubRoute === 'callback') {
+    if (req.method !== 'GET') return res.status(405).json({ error: 'только GET' });
+    try {
+      await ensureSchema();
+      return await (hubRoute === 'start' ? hub.handleStart(req, res) : hub.handleCallback(req, res));
+    } catch (e) {
+      logError('hub', e);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Location', '/hub-error?r=internal');
+      return res.status(303).end();
+    }
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'только POST' });
   if (!checkOrigin(req)) return res.status(403).json({ error: 'недопустимый источник запроса' });
   try {
@@ -39,6 +55,7 @@ module.exports = async (req, res) => {
       return res.status(401).json({ error: 'Неверный пароль' });
     }
     await query('DELETE FROM login_fails WHERE ip=$1', [ip]);
+    await hub.dropHubSessionOf(req).catch(() => {}); // прежний вход через хаб в этом браузере больше не нужен
     if (!match.pass_enc) {
       await query('UPDATE app_users SET last_login=now(), pass_enc=$1 WHERE id=$2', [encryptPassword(password), match.id]);
     } else {

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Вход через Lokma Hub</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<!-- Ошибка входа через Lokma Hub. Сама никуда не перенаправляет (без циклов); показывает только безопасную категорию. -->
+<div class="center">
+  <div class="brand2"><div><div class="tt">Склад</div><div class="st">Вход через Lokma Hub</div></div></div>
+  <div class="card">
+    <p id="msg" style="margin:0 0 16px">Не удалось войти через Lokma Hub.</p>
+    <div class="stack">
+      <a class="btn block" style="text-decoration:none" id="retry" href="/api/hub/start">Повторить вход через хаб</a>
+      <a class="btn sec block" style="text-decoration:none" href="/">Войти обычным способом</a>
+    </div>
+  </div>
+</div>
+<script>
+  (function () {
+    var M = {
+      unavailable: 'Вход через хаб пока недоступен. Войдите обычным способом.',
+      denied: 'Хаб не разрешил вход на этот сайт.',
+      expired: 'Время входа истекло. Попробуйте ещё раз.',
+      invalid_grant: 'Код входа уже использован или устарел. Попробуйте ещё раз.',
+      user: 'Профиль на этом сайте не найден или отключён. Обратитесь к администратору.',
+      token: 'Хаб прислал неверное подтверждение входа.',
+      request: 'Ссылка входа повреждена. Начните вход заново.',
+      hub_error: 'Хаб вернул ошибку.',
+      internal: 'Внутренняя ошибка сайта.'
+    };
+    var r = new URLSearchParams(location.search).get('r') || '';
+    document.getElementById('msg').textContent = M[r] || 'Не удалось войти через Lokma Hub.';
+    if (r === 'unavailable') document.getElementById('retry').style.display = 'none';
+    // убрать параметр из адресной строки
+    try { history.replaceState(null, '', '/hub-error'); } catch (e) {}
+  })();
+</script>
+</body>
+</html>

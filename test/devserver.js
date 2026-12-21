@@ -37,6 +37,12 @@ http
       };
       res.status = (c) => { res.statusCode = c; return res; };
       res.json = (o) => { res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(o)); return res; };
+      // как rewrites в vercel.json
+      if (url.pathname === '/api/hub/start' || url.pathname === '/api/hub/callback') {
+        req.query.__hub = url.pathname.slice('/api/hub/'.length);
+        return routes['/api/login'](req, res);
+      }
+      if (url.pathname === '/hub-error') url.pathname = '/hub-error.html';
       const fn = routes[url.pathname];
       if (fn) return fn(req, res);
       const rel = path.normalize(url.pathname).replace(/^(\.\.(\/|\\|$))+/, '');

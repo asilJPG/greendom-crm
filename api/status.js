@@ -10,7 +10,7 @@ module.exports = handler(
     if (req.query.resource === 'tg_resend') return handleTgResend(req, res);
     if (req.method !== 'GET') return res.status(405).json({ error: 'только GET' });
 
-    const user = { name: req.user.name, role: req.user.role, must_change: false };
+    const user = { id: req.user.id, name: req.user.name, role: req.user.role, must_change: false };
     const today = todayStr(); // «сегодня» по Ташкенту: фронтенд не должен считать дату по часам устройства
     const [devices, refs] = await Promise.all([
       query(

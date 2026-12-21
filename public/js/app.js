@@ -287,7 +287,22 @@ async function login() {
 
 async function logout() {
   await rawCall('POST', '/api/logout');
+  await cacheSet('status', null); // данные профиля в браузере больше не нужны
   showLogin();
+}
+
+// Вход через Lokma Hub истёк (сервер ответил hub_reauth): один раз начинаем вход через хаб заново,
+// чтобы на своём устройстве не вводить пароль. Не чаще раза в 5 минут — без циклов при отказе хаба.
+function hubReauth() {
+  try {
+    const last = Number(sessionStorage.getItem('hub_reauth_at') || 0);
+    if (Date.now() - last < 5 * 60 * 1000) return false;
+    sessionStorage.setItem('hub_reauth_at', String(Date.now()));
+  } catch {
+    return false;
+  }
+  location.assign('/api/hub/start?ret=' + encodeURIComponent(location.pathname));
+  return true;
 }
 
 let offlineState = { online: true, pending: 0 };
@@ -345,7 +360,10 @@ window.addEventListener('focus', () => { if (state.me) refreshAll(); });
 async function start() {
   let r = await rawCall('GET', '/api/status');
   let fromCache = false;
-  if (r.status === 401) return showLogin();
+  if (r.status === 401) {
+    if (r.data && r.data.hub_reauth && hubReauth()) return;
+    return showLogin();
+  }
   if (!r.ok) {
     if (r.status === 0) {
       const cached = await cacheGet('status');
@@ -856,7 +874,7 @@ $('lg-go').onclick = login;
 $('lg-pw').onkeydown = (e) => { if (e.key === 'Enter') login(); };
 $('logout-btn').onclick = logout;
 
-$('menu').onclick = () => { $('md-name').textContent = state.me.name; $('md-role').textContent = ROLE_NAME[state.me.role] || state.me.role; $('menu-dlg').showModal(); loadPasskeys(); };
+$('menu').onclick = () => { $('md-name').textContent = state.me.name; $('md-role').textContent = (ROLE_NAME[state.me.role] || state.me.role) + (state.me.id ? ` · ID профиля ${state.me.id}` : ''); $('menu-dlg').showModal(); loadPasskeys(); };
 $('md-close').onclick = () => $('menu-dlg').close();
 $('md-out').onclick = () => { $('menu-dlg').close(); logout(); };
 
@@ -903,6 +921,11 @@ $('lg-pk').onclick = async () => {
     b.disabled = false;
   }
 };
+
+// Кнопка «Войти через Lokma Hub» — только если вход через хаб настроен на сервере (к самому хабу запроса нет)
+rawCall('GET', '/api/hub/start?probe=1').then((r) => {
+  if (r.ok && r.data && r.data.enabled === true) $('lg-hub').style.display = '';
+});
 
 isPasskeySupported().then((ok) => {
   $('lg-pk').hidden = !ok;
