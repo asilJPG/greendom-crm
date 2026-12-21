@@ -1,6 +1,7 @@
 const { query, ensureSchema, housekeeping } = require('../lib/db');
 const { checkOrigin, logError } = require('../lib/http');
 const { verifyPassword, encryptPassword, DUMMY_HASH, makeSessionValue, sessionCookie, clientIp, audit } = require('../lib/auth');
+const { handleSso } = require('../lib/sso');
 
 // Вход по одному паролю: имени нет, пароль определяет пользователя и его роль.
 // Из-за этого подбор проще (достаточно угадать пароль любого пользователя), поэтому два предела:
@@ -10,6 +11,9 @@ const MAX_FAILS_ALL = 25;
 const WINDOW_MIN = 15;
 
 module.exports = async (req, res) => {
+  // GET /api/sso?code=... (vercel.json переписывает на этот файл): вход владельца через Lokma Hub, см. lib/sso.js.
+  // Отдельный файл в api/ не заводим: лимит функций Vercel Hobby.
+  if (req.method === 'GET' || req.method === 'HEAD') return handleSso(req, res);
   if (req.method !== 'POST') return res.status(405).json({ error: 'только POST' });
   if (!checkOrigin(req)) return res.status(403).json({ error: 'недопустимый источник запроса' });
   try {
