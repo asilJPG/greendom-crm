@@ -2,10 +2,6 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/api/sso",
-      "destination": "/api/login"
-    },
-    {
       "source": "/stock",
       "destination": "/index.html"
     },
@@ -64,10 +60,6 @@
     {
       "source": "/log",
       "destination": "/index.html"
-    },
-    {
-      "source": "/sso-error",
-      "destination": "/sso-error.html"
     }
   ],
   "headers": [
@@ -102,32 +94,6 @@
         {
           "key": "Cache-Control",
           "value": "no-store"
-        }
-      ]
-    },
-    {
-      "source": "/api/sso",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
-        }
-      ]
-    },
-    {
-      "source": "/sso-error(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-store"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
         }
       ]
     }

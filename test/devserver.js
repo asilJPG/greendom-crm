@@ -17,7 +17,6 @@ globalThis.__TEST_DB = {
 
 const routes = {};
 for (const f of fs.readdirSync(path.join(__dirname, '../api'))) routes['/api/' + f.replace('.js', '')] = require('../api/' + f);
-routes['/api/sso'] = routes['/api/login']; // как rewrite в vercel.json
 
 const PUB = path.join(__dirname, '../public');
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8' };
@@ -41,7 +40,7 @@ http
       const fn = routes[url.pathname];
       if (fn) return fn(req, res);
       const rel = path.normalize(url.pathname).replace(/^(\.\.(\/|\\|$))+/, '');
-      const file = path.join(PUB, rel === '/sso-error' ? '/sso-error.html' : rel);
+      const file = path.join(PUB, rel);
       const target = file.startsWith(PUB) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(PUB, 'index.html');
       res.setHeader('Content-Type', MIME[path.extname(target)] || 'application/octet-stream');
       res.end(fs.readFileSync(target));
