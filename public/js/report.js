@@ -11,7 +11,7 @@ const dm = (s) => s.slice(8, 10) + '.' + s.slice(5, 7);
 let lastData = null;
 let subTab = 'pnl'; // pnl | days | buyers
 let chartMetric = 'amount'; // amount | out_kg | in_kg
-let deps = { cur: () => 'сум', crop: () => 'Клубника', gradeColor: () => '#1b1b1b', openHistoryDay: () => {}, openExpenseAct: () => {} };
+let deps = { cur: () => 'сум', crop: () => 'Клубника', gradeColor: () => '#1b1b1b', openHistoryDay: () => {}, openExpenseAct: () => {}, openCounterparty: () => {} };
 
 function deltaBadge(cur, prev, invert = false) {
   if (!prev || prev === 0) return '';
@@ -77,6 +77,17 @@ function renderBarChart(days) {
     </div>`;
 }
 
+// Под выручкой: полоска оплачено/в долг и подпись; «в долг» открывает должников за период
+function revPaidHtml(s) {
+  const amt = Number(s.amount || 0);
+  if (amt <= 0 || s.unpaid == null) return '';
+  const unpaid = Number(s.unpaid || 0);
+  const paidPct = Math.max(0, Math.min(100, Math.round(((amt - unpaid) / amt) * 1000) / 10));
+  const bar = `<div class="paybar" title="оплачено ${paidPct}%"><span class="pd" style="width:${paidPct}%"></span><span class="ud" style="width:${(100 - paidPct).toFixed(1)}%"></span></div>`;
+  if (unpaid <= 0) return `${bar}<div class="subk">всё оплачено</div>`;
+  return `${bar}<div class="subk">оплачено ${money(s.paid)} · <span class="debt-link" data-drill="rev-unpaid" role="button" tabindex="0">в долг ${money(unpaid)} ›</span></div>`;
+}
+
 // Классический Отчёт о прибылях и убытках (ОПиУ / P&L как в iiko)
 function renderPnl(d) {
   const s = d.summary;
@@ -107,6 +118,7 @@ function renderPnl(d) {
         <div class="k">Выручка ${deltaBadge(s.amount, p.amount)}</div>
         <div class="v">${money(s.amount)} <small>${esc(cur)}</small></div>
         <div class="subk">${kg(s.out_kg)} кг · ср. ${s.avg_price ? money(s.avg_price) : '—'}</div>
+        ${revPaidHtml(s)}
       </div>
       <div class="kpi">
         <div class="k">Операционные расходы ${deltaBadge(s.expenses_total, p.expenses_total, true)}</div>
@@ -280,6 +292,20 @@ function openDrill(kind, key, d) {
         <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b>−${money(e.amount)} ${esc(cur)}</b><span class="pnl-arr">›</span></div>
       </li>`;
     }).join('')}</ul>` : '<div class="empty">Актов расхода за период нет</div>';
+  } else if (kind === 'rev-unpaid') {
+    const list = (d.by_customer || []).filter((c) => c.unpaid > 0).sort((a, b) => b.unpaid - a.unpaid);
+    title = 'Выручка — не оплачено';
+    sub += ` · покупателей: ${list.length} · ${money(d.summary.unpaid)} ${cur} из ${money(d.summary.amount)}`;
+    html = list.length ? `<ul class="list">${list.map((c) => {
+      const cpId = c.cp_id;
+      return `<li class="li${cpId ? ' click-row' : ''}"${cpId ? ` data-drill-cp="${cpId}"` : ''}>
+        <div class="l">
+          <div class="t">${esc(c.customer)}</div>
+          <div class="s">продажи за период: ${money(c.amount)} · оплачено: ${money(c.amount - c.unpaid)}</div>
+        </div>
+        <div class="r" style="display:flex;align-items:center;gap:6px;flex:none"><b style="color:var(--red)">${money(c.unpaid)} ${esc(cur)}</b>${cpId ? '<span class="pnl-arr">›</span>' : ''}</div>
+      </li>`;
+    }).join('')}</ul>` : '<div class="empty">Всё оплачено</div>';
   } else if (kind === 'loss') {
     const list = d.loss_docs || [];
     title = 'Потери (списание и брак)';
@@ -308,6 +334,9 @@ function openDrill(kind, key, d) {
   });
   $('drill-body').querySelectorAll('[data-drill-exp]').forEach((el) => {
     el.onclick = () => deps.openExpenseAct(Number(el.dataset.drillExp));
+  });
+  $('drill-body').querySelectorAll('[data-drill-cp]').forEach((el) => {
+    el.onclick = () => deps.openCounterparty(Number(el.dataset.drillCp));
   });
   showReportView('drill');
 }
@@ -359,7 +388,10 @@ function renderBody() {
   });
 
   $('r-body').querySelectorAll('[data-drill]').forEach((tr) => {
-    tr.onclick = () => openDrill(tr.dataset.drill, tr.dataset.key || '', d);
+    tr.onclick = (e) => { if (e) e.stopPropagation(); openDrill(tr.dataset.drill, tr.dataset.key || '', d); };
+    if (tr.getAttribute('role') === 'button') {
+      tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tr.onclick(); } };
+    }
   });
 
   const salesIndex = Object.fromEntries(d.sales.map((s) => [`${s.device}:${s.sale_id}`, s]));

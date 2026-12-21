@@ -8,7 +8,7 @@ import { initExpenses, loadExpenses, openExpenseById } from './expenses.js';
 import { initPayments, loadPayments } from './payments.js';
 import { initPayroll, loadPayroll } from './payroll.js';
 import { initRefs, loadRefs } from './refs.js';
-import { initCounterparties, loadCounterparties } from './counterparties.js';
+import { initCounterparties, loadCounterparties, openCounterpartyOnLoad } from './counterparties.js';
 import { initInvestments, loadInvestments } from './investments.js';
 import { editBtnHtml, moreBtnHtml, openRowMenu, attachAutocomplete } from './ui.js';
 import { initNumpad } from './numpad.js';
@@ -613,7 +613,7 @@ function openUserDetail(u = null) {
   editUserTarget = u;
   let pwShown = false;
   $('ue-title').textContent = u ? u.name : 'Новый сотрудник';
-  $('ue-sub').textContent = u ? `Последний вход: ${u.last_login || 'ещё не входил'}` : 'Создайте учётную запись и задайте постоянный пароль';
+  $('ue-sub').textContent = u ? `ID ${u.id} · Последний вход: ${u.last_login || 'ещё не входил'}` : 'Создайте учётную запись и задайте постоянный пароль';
   $('ue-name').value = u ? u.name : '';
   $('ue-role').value = u ? u.role : 'director';
   $('ue-new-pw').value = '';
@@ -1190,6 +1190,18 @@ $('q-apply').onclick = async () => {
   }
 };
 
+// Правка продажи: меняешь вес или цену — сумма пересчитывается (вес × цена). Сумму можно поправить вручную после.
+function edRecalcAmount() {
+  const m = state.edTarget;
+  if (!m || m.type !== 'out') return;
+  const kgV = parseDecimal($('ed-kg').value);
+  const prV = parseDecimal($('ed-price').value);
+  if (!(kgV > 0) || prV === null || Number.isNaN(prV) || prV < 0) return;
+  $('ed-amount').value = String(round2(kgV * prV));
+}
+$('ed-kg').addEventListener('input', edRecalcAmount);
+$('ed-price').addEventListener('input', edRecalcAmount);
+
 $('ed-cancel').onclick = () => $('ed-dlg').close();
 $('ed-ok').onclick = async () => {
   const btn = $('ed-ok');
@@ -1269,6 +1281,10 @@ initReport({
   openExpenseAct: async (id) => {
     navigate('expenses');
     await openExpenseById(id);
+  },
+  openCounterparty: (id) => {
+    openCounterpartyOnLoad(id);
+    navigate('counterparties');
   },
 });
 initExpenses({

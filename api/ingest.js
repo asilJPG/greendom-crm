@@ -127,6 +127,18 @@ module.exports = async (req, res) => {
     );
     const alias = new Map(aliasRows.map((a) => [a.old_name, a.new_name]));
     for (const r of rows) if (alias.has(r.grade)) r.grade = alias.get(r.grade);
+    // Переименованные на сайте контрагенты: старое имя покупателя из моноблока -> новое (пока такого имени нет снова).
+    if (rows.some((r) => r.customer)) {
+      const custAliases = await query(
+        `SELECT old_key, new_name FROM customer_aliases a
+         WHERE NOT EXISTS (SELECT 1 FROM customers c WHERE c.active AND lower(trim(c.name)) = a.old_key)`
+      );
+      const cAlias = new Map(custAliases.map((a) => [a.old_key, a.new_name]));
+      for (const r of rows) {
+        const k = r.customer ? r.customer.trim().toLowerCase() : '';
+        if (k && cAlias.has(k)) r.customer = cAlias.get(k);
+      }
+    }
 
     // Ответы моноблока на команды с сайта (повтор безопасен: меняем только незавершённые).
     const acks = Array.isArray(b.acks) ? b.acks.slice(0, 100) : [];
